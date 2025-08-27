@@ -1,0 +1,78 @@
+# configurations pour le déploiement de l'application React avec Helm
+app:
+  database:
+    name: database-deployment
+    replicas: 1
+    image: mysql:8.0
+    port: 3306
+
+  backend:
+    name: app-backend
+    replicas: 2
+    image: 891377325592.dkr.ecr.us-east-1.amazonaws.com/react-node-app/backend:1.0
+    port: 3200
+    imagePullSecret: ecr-secret
+  
+  frontend:
+    name: app-frontend
+    replicas: 2
+    image: 891377325592.dkr.ecr.us-east-1.amazonaws.com/react-node-app/frontend:1.0
+    port: 80
+    imagePullSecret: ecr-secret
+
+# Configuration des services
+service:
+  database:
+    name: database-service
+    protocol: TCP
+    port: 3306
+    targetPort: 3306
+    selector: database-deployment
+
+  backend:
+    name: backend-app
+    protocol: TCP
+    port: 3200
+    targetPort: 3200
+    selector: app-backend
+
+  frontend:
+    name: app-frontend-service
+    protocol: TCP
+    port: 80
+    targetPort: 80
+    selector: app-frontend
+  
+# Configuration des secrets et des ConfigMaps
+secrets:
+  name: app-secrets
+  data:
+    user: YXBwdXNlcg==
+    password: cGFzc3dvcmQxMjM=
+    rootPassword: MTIzNDU2Nzg=
+
+configMaps:
+  application:
+    name: app-configs
+    data:
+      host: database-service
+      port: "3306"
+      database: react_node_app
+  
+  initScripts:
+    name: db-init-scripts
+    data:
+      db-init.sql: |-
+        {{ (.Files.Get "files/db-init.sql") | nindent 4 }}
+
+# Configuration de l'ingress
+ingress:
+  enabled: true
+  name: app-ingress
+  className: reactapp-ingress
+  hosts:
+    - host: app.cybersectutorial.com
+      paths:
+        - path: /
+          pathType: Prefix
+          

@@ -1,0 +1,80 @@
+{{- range $key, $tier := .Values.app }}
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $tier.name }}
+  labels:
+    app: {{ $tier.name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $tier.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $tier.name }}
+    spec:
+
+      {{- if eq $key "backend" }}
+      initContainers:
+      - name: wait-for-db
+        image: busybox
+        command: ['sh', '-c', 'until nc -z {{ $.Values.configMaps.application.data.host }} {{ $.Values.configMaps.application.data.port }}; do echo waiting for db; sleep 5; done;']
+      {{- end }}
+
+      containers:
+      - name: {{ $tier.name }}
+        image: {{ $tier.image }}
+        ports:
+        - containerPort: {{ $tier.port }}
+        
+      {{- if eq $key "database"}}
+        env:
+        - name: MYSQL_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.name }}
+              key: rootPassword
+        volumeMounts:
+        - name: init-scripts
+          mountPath: /docker-entrypoint-initdb.d
+      volumes:
+      - name: init-scripts
+        configMap:
+          name: {{ $.Values.configMaps.initScripts.name }}
+      {{- else if eq $key "backend"}}
+        env:
+        - name: MYSQL_DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: {{ $.Values.configMaps.application.name }}
+              key: host
+        - name: MYSQL_DB_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: {{ $.Values.configMaps.application.name }}
+              key: port
+        - name: MYSQL_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.name }}
+              key: user
+        - name: MYSQL_USER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.name }}
+              key: password
+        - name: MYSQL_DATABASE
+          valueFrom:
+            configMapKeyRef:
+              name: {{ $.Values.configMaps.application.name }}
+              key: database
+      {{- end }}
+      {{- if $tier.imagePullSecret }}
+      imagePullSecrets:
+      - name: {{ $tier.imagePullSecret }}
+      {{- end }}
+---
+{{- end }}

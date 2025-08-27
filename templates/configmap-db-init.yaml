@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.configMaps.initScripts.name }}
+data:
+  db-init.sql: |-
+    {{ .Files.Get "files/db-init.sql" | nindent 4 }}
